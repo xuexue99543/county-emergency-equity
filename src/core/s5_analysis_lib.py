@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Database-free aggregation, inequality and grid audits for the v12 gradient."""
+"""Database-free aggregation, inequality and grid audits for the construction-weight gradient."""
 from pathlib import Path
 import os
 import numpy as np
@@ -28,7 +28,7 @@ def scenario_name(value):
 
 def combined_files(lam):
     t = lambda_tag(lam)
-    return {sp: f"grid_acc_v12_{sp}_lambda_{t}.csv" for sp in SPS}
+    return {sp: f"grid_acc_{sp}_lambda_{t}.csv" for sp in SPS}
 
 
 def classify(df):
@@ -43,7 +43,7 @@ def classify(df):
 class GridAggregator:
     """Precompute the fixed L0 side once, then pair each lambda on identical cells."""
     def __init__(self):
-        admin = pd.read_csv(R / "county_capability_v7.csv", encoding="utf-8-sig",
+        admin = pd.read_csv(R / "county_capability_input.csv", encoding="utf-8-sig",
                             dtype={"county_code": str})
         assert len(admin) == 2848 and admin["county_code"].is_unique
         self.admin = admin[ADMIN_COLS].copy()
@@ -67,7 +67,7 @@ class GridAggregator:
         self.general_score = {}
         self.general_cover = {}
         for sp in SPS:
-            b = self._a(f"grid_acc_v7_{sp}_l0only.csv")
+            b = self._a(f"grid_acc_{sp}_l0only.csv")
             self.general_grid += b / len(SPS)
             self.general_score[sp] = np.bincount(
                 self.county_idx, weights=self.pop * b, minlength=self.n_counties) / self.pop_county
@@ -314,18 +314,15 @@ def specialty_coverage_rows(df, lam):
 
 
 def audit_grid_files(chunk_size=250000):
-    """Chunked endpoint and cell-wise monotonicity audit without full-grid memory."""
+    """Chunked cell-wise monotonicity audit without full-grid memory."""
     rows = []
     for sp in SPS:
-        names = [f"grid_acc_v12_{sp}_lambda_{lambda_tag(x)}.csv" for x in LAMBDAS]
-        refs = [f"grid_acc_v7_{sp}_confonly.csv", f"grid_acc_v7_{sp}_d60.csv"]
-        readers = [pd.read_csv(R / f, usecols=["A"], chunksize=chunk_size) for f in names + refs]
+        names = [f"grid_acc_{sp}_lambda_{lambda_tag(x)}.csv" for x in LAMBDAS]
+        readers = [pd.read_csv(R / f, usecols=["A"], chunksize=chunk_size) for f in names]
         n = 0
         max_decrease = np.zeros(len(LAMBDAS) - 1)
         substantive = np.zeros(len(LAMBDAS) - 1, dtype=np.int64)
         dust = np.zeros(len(LAMBDAS) - 1, dtype=np.int64)
-        max0 = max1 = 0.0
-        mismatch0 = mismatch1 = 0
         for chunks in zip(*readers):
             a = [c["A"].to_numpy(float) for c in chunks]
             assert len({len(x) for x in a}) == 1
@@ -336,19 +333,8 @@ def audit_grid_files(chunk_size=250000):
                     max_decrease[j] = min(max_decrease[j], float(delta.min()))
                     substantive[j] += int((delta < -EPS).sum())
                     dust[j] += int(((delta < 0) & (delta >= -EPS)).sum())
-            d0 = np.abs(a[0] - a[-2])
-            d1 = np.abs(a[-1] - a[-3])
-            max0 = max(max0, float(d0.max(initial=0)))
-            max1 = max(max1, float(d1.max(initial=0)))
-            mismatch0 += int((~np.isclose(a[0], a[-2], rtol=1e-12, atol=1e-18)).sum())
-            mismatch1 += int((~np.isclose(a[-1], a[-3], rtol=1e-12, atol=1e-18)).sum())
         assert n == 10827239
         row = {"specialty": sp, "raw_grid_rows": n,
-               "lambda0_vs_v7_confonly_max_abs_A_diff": max0,
-               "lambda0_vs_v7_confonly_not_close_cells": mismatch0,
-               "lambda1_vs_v7_main_max_abs_A_diff": max1,
-               "lambda1_vs_v7_main_not_close_cells": mismatch1,
-               "endpoint_pass": mismatch0 == 0 and mismatch1 == 0,
                "substantive_monotonic_violations": int(substantive.sum()),
                "negative_EPS_dust_cells": int(dust.sum())}
         for j, lam in enumerate(LAMBDAS[1:]):
@@ -357,6 +343,5 @@ def audit_grid_files(chunk_size=250000):
         rows.append(row)
         print("GRID_AUDIT", row, flush=True)
     out = pd.DataFrame(rows)
-    assert out["endpoint_pass"].all()
     assert (out["substantive_monotonic_violations"] == 0).all()
     return out

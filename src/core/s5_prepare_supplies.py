@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Build the v12 construction-weight gradient from frozen v7 CSVs only.
+"""Build the construction-weight gradient from frozen supply CSVs only.
 
-The main, down-weighted, confirmed-only and L0-only v7 files are four views of
+The main, down-weighted, confirmed-only and L0-only files are four views of
 one ordered occurrence table.  Cross-checking all four reconstructs build
 status, tier and occurrence-specific L0 without a database or key-valued
 replacement of duplicate hospital/coordinate occurrences.
@@ -15,7 +15,7 @@ import pandas as pd
 PROJECT = Path(__file__).resolve().parents[2]
 RESTRICTED_ROOT = Path(os.environ.get("RESTRICTED_DATA_ROOT", PROJECT / "restricted_data"))
 R = RESTRICTED_ROOT / "results"
-RAW_KS = RESTRICTED_ROOT / "raw/key_specialty/key_specialty_all_v10.csv"
+RAW_KS = RESTRICTED_ROOT / "raw/key_specialty/key_specialty_all.csv"
 SPS = ["cardiology", "neurology", "neurosurgery", "critical_care_medicine",
        "trauma_orthopedics", "emergency_medicine"]
 LAMBDAS = [0.0, 0.25, 0.5, 0.75, 1.0]
@@ -43,14 +43,14 @@ def keys(frame):
 
 def reconstruct_specialty(sp):
     """Return one row per main occurrence with fully cross-checked components."""
-    main = read_supply(f"supply_v7_{sp}.csv")
-    down = read_supply(f"supply_v7_{sp}_downw.csv")
-    confirmed = read_supply(f"supply_v7_{sp}_confonly.csv")
-    l0 = read_supply(f"supply_v7_{sp}_l0only.csv")
+    main = read_supply(f"supply_{sp}.csv")
+    down = read_supply(f"supply_{sp}_downw.csv")
+    confirmed = read_supply(f"supply_{sp}_confonly.csv")
+    l0 = read_supply(f"supply_{sp}_l0only.csv")
     assert main[KEY].equals(down[KEY]), f"{sp}: main/downw occurrence order differs"
     assert len(main) == len(down)
 
-    # A reduced main weight uniquely identifies a build-only L1 record in v7.
+    # A reduced main weight uniquely identifies a build-only L1 record.
     is_build = main["w"].to_numpy() > down["w"].to_numpy() + 1e-12
     tier = np.full(len(main), "", dtype=object)
     status = np.full(len(main), "general_only", dtype=object)
@@ -160,7 +160,7 @@ def source_audit():
 
 def main():
     source = source_audit()
-    source.to_csv(R / "construction_source_records_v12.csv", index=False, encoding="utf-8-sig")
+    source.to_csv(R / "construction_source_records.csv", index=False, encoding="utf-8-sig")
     occurrences = []
     construction_rows = []
     weight_rows = []
@@ -184,14 +184,14 @@ def main():
         })
         # Preserve the frozen coordinate tokens verbatim.  Numeric CSV
         # round-trips can move a latitude by one ulp and break exact endpoints.
-        source_text = pd.read_csv(R / f"supply_v7_{sp}.csv", encoding="utf-8-sig",
+        source_text = pd.read_csv(R / f"supply_{sp}.csv", encoding="utf-8-sig",
                                   dtype=str, keep_default_na=False)
         assert source_text["hospital_name"].equals(occ["hospital_name"])
         base = source_text[["hospital_name", "lng", "lat", "S"]].copy()
         paired_general = base.copy()
         paired_general["w"] = occ["w_general"].to_numpy()
         paired_general = paired_general[["hospital_name", "lng", "lat", "w", "S"]]
-        paired_general.to_csv(R / f"supply_v12_{sp}_general_paired.csv", index=False, encoding="utf-8-sig")
+        paired_general.to_csv(R / f"supply_{sp}_general_paired.csv", index=False, encoding="utf-8-sig")
         previous = None
         for lam in LAMBDAS:
             w = scenario_weights(occ, lam)
@@ -204,7 +204,7 @@ def main():
             out["w"] = w
             out = out[["hospital_name", "lng", "lat", "w", "S"]]
             tag = lambda_tag(lam)
-            out.to_csv(R / f"supply_v12_{sp}_lambda_{tag}.csv", index=False, encoding="utf-8-sig")
+            out.to_csv(R / f"supply_{sp}_lambda_{tag}.csv", index=False, encoding="utf-8-sig")
             unchanged = occ["ks_status"] != "build"
             np.testing.assert_array_equal(w[unchanged], occ.loc[unchanged, "w_main"])
             weight_rows.append({
@@ -227,23 +227,22 @@ def main():
         np.testing.assert_array_equal(scenario_weights(occ, 1), occ["w_main"])
         print(sp, construction_rows[-1], flush=True)
 
-    pd.DataFrame(construction_rows).to_csv(R / "supply_construction_v12.csv", index=False, encoding="utf-8-sig")
-    pd.DataFrame(weight_rows).to_csv(R / "supply_weight_audit_v12.csv", index=False, encoding="utf-8-sig")
-    pd.concat(occurrences, ignore_index=True).to_csv(R / "supply_occurrence_audit_v12.csv", index=False, encoding="utf-8-sig", float_format="%.17g")
+    pd.DataFrame(construction_rows).to_csv(R / "supply_construction.csv", index=False, encoding="utf-8-sig")
+    pd.DataFrame(weight_rows).to_csv(R / "supply_weight_audit.csv", index=False, encoding="utf-8-sig")
+    pd.concat(occurrences, ignore_index=True).to_csv(R / "supply_occurrence_audit.csv", index=False, encoding="utf-8-sig", float_format="%.17g")
     weights = pd.DataFrame(weight_rows)
     invariant = weights.groupby("specialty")[["general_weight_sum", "confirmed_weight_sum", "general_only_weight_sum"]].nunique()
     assert (invariant == 1).all().all()
     manifest = {
-        "source": "frozen v7 main/downw/confonly/l0only CSVs; raw key_specialty_all_v10 only for source-record counts",
+        "source": "frozen main/downw/confonly/l0only CSVs; raw key_specialty_all only for source-record counts",
         "lambda_values": LAMBDAS, "full_L1_weights": FULL_L1,
         "rule": "build=max(L0, lambda*full L1); confirmed and general-only unchanged; all main occurrences retained",
         "paired_general": "separate general_paired supply contains occurrence-specific L0 for every main row; lambda=0 is confirmed-only plus build L0",
         "source_eligible_records": 1358, "source_build_records": 456, "source_confirmed_records": 902,
         "database_access": False, "online_data_access": False,
-        "v11_files_modified": False,
     }
-    (R / "supply_construction_v12.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-    print("PASS: v12 supply construction and conservation", flush=True)
+    (R / "supply_construction.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    print("PASS: supply construction and conservation", flush=True)
 
 
 if __name__ == "__main__":

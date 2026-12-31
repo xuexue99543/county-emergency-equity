@@ -1,0 +1,6 @@
+{
+  "grid_substantive_monotonic_violations": 0,
+  "tolerance": {
+    "substantive_EPS": 1e-15
+  }
+}

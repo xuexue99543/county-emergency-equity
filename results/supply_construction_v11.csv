@@ -1,7 +1,0 @@
-﻿specialty,main_hospital_specialty_rows,l0_hospital_specialty_rows,certification_only_hospital_specialty_rows,evidence_missing_appended_hospital_specialty_rows,appended_tertiary_rows,appended_secondary_rows,evidencemiss_l0_rows,nested_rows,l1equal_changed_rows,alt_l0_rows,poionly_l0_rows
-cardiology,2306,2273,33,7112,1216,5896,9418,2273,269,2273,1204
-neurology,2185,2162,23,7187,1246,5941,9372,2162,212,2162,1141
-neurosurgery,2099,2078,21,7229,1280,5949,9328,2078,207,2078,1114
-critical_care_medicine,1534,1505,29,7778,1577,6201,9312,1505,202,1505,778
-trauma_orthopedics,3736,3699,37,6137,1027,5110,9873,3699,240,3699,1903
-emergency_medicine,3727,3708,19,6094,1003,5091,9821,3708,140,3708,1831

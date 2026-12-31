@@ -1,7 +1,0 @@
-﻿specialty,raw_grid_rows,lambda0_vs_v7_confonly_max_abs_A_diff,lambda0_vs_v7_confonly_not_close_cells,lambda1_vs_v7_main_max_abs_A_diff,lambda1_vs_v7_main_not_close_cells,endpoint_pass,substantive_monotonic_violations,negative_EPS_dust_cells,min_delta_lambda_0p25_minus_previous,substantive_violations_lambda_0p25,min_delta_lambda_0p50_minus_previous,substantive_violations_lambda_0p50,min_delta_lambda_0p75_minus_previous,substantive_violations_lambda_0p75,min_delta_lambda_1p00_minus_previous,substantive_violations_lambda_1p00
-cardiology,10827239,4.0657581468206416e-20,0,4.0657581468206416e-20,0,True,0,0,0.0,0,0.0,0,0.0,0,0.0,0
-neurology,10827239,2.0328790734103208e-20,0,2.0328790734103208e-20,0,True,0,0,0.0,0,0.0,0,0.0,0,0.0,0
-neurosurgery,10827239,2.0328790734103208e-20,0,2.0328790734103208e-20,0,True,0,0,0.0,0,0.0,0,0.0,0,0.0,0
-critical_care_medicine,10827239,1.0000409788463172e-16,0,1.0000409788463172e-16,0,True,0,0,0.0,0,0.0,0,0.0,0,0.0,0
-trauma_orthopedics,10827239,2.0328790734103208e-20,0,2.0328790734103208e-20,0,True,0,0,0.0,0,0.0,0,0.0,0,0.0,0
-emergency_medicine,10827239,9.999054535747565e-17,0,9.999054535747565e-17,0,True,0,0,0.0,0,0.0,0,0.0,0,0.0,0

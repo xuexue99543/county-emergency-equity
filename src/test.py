@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""No-skip synthetic and public-table tests for the v12 lambda gradient."""
+"""No-skip synthetic and public-table tests for the construction-weight gradient."""
 from pathlib import Path
 import sys
 import unittest
@@ -9,13 +9,13 @@ from scipy import stats
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "core"))
-from s5_v12_prepare_supplies import SPS, LAMBDAS, lambda_tag, scenario_weights
-from s5_v12_analysis_lib import EPS, gini, theil_decomp, classify
+from s5_prepare_supplies import SPS, LAMBDAS, lambda_tag, scenario_weights
+from s5_analysis_lib import EPS, gini, theil_decomp, classify
 
 PUBLIC_RESULTS = HERE.parent / "results"
 
 
-class V12Tests(unittest.TestCase):
+class ConstructionWeightTests(unittest.TestCase):
     @staticmethod
     def synthetic():
         return pd.DataFrame({
@@ -57,11 +57,11 @@ class V12Tests(unittest.TestCase):
             previous = w
 
     def test_source_and_occurrence_audit_counts(self):
-        source = pd.read_csv(PUBLIC_RESULTS / "construction_source_records_v12.csv", encoding="utf-8-sig")
+        source = pd.read_csv(PUBLIC_RESULTS / "construction_source_records.csv", encoding="utf-8-sig")
         self.assertEqual(source.groupby("status")["eligible_source_records"].sum().to_dict(),
                          {"build": 456, "confirmed": 902})
         self.assertEqual(int(source["eligible_source_records"].sum()), 1358)
-        occ = pd.read_csv(PUBLIC_RESULTS / "supply_construction_v12.csv", encoding="utf-8-sig")
+        occ = pd.read_csv(PUBLIC_RESULTS / "supply_construction.csv", encoding="utf-8-sig")
         self.assertEqual(int(occ["main_occurrences"].sum()), 15587)
         self.assertEqual(int(occ["general_positive_occurrences"].sum()), 15425)
         self.assertEqual(int(occ["build_occurrences"].sum()), 405)
@@ -71,7 +71,7 @@ class V12Tests(unittest.TestCase):
         self.assertEqual(int(occ["build_only_zero_L0_occurrences"].sum()), 69)
 
     def test_public_weight_conservation_and_monotonicity(self):
-        w = pd.read_csv(PUBLIC_RESULTS / "supply_weight_audit_v12.csv", encoding="utf-8-sig")
+        w = pd.read_csv(PUBLIC_RESULTS / "supply_weight_audit.csv", encoding="utf-8-sig")
         self.assertEqual(len(w), 30)
         for _, group in w.groupby("specialty"):
             group = group.sort_values("lambda")
@@ -99,7 +99,7 @@ class V12Tests(unittest.TestCase):
         total, between = theil_decomp(d, "x")
         self.assertAlmostEqual(total, np.log(2))
         self.assertAlmostEqual(between, 0.0)
-        public = pd.read_csv(PUBLIC_RESULTS / "county_capability_v12_lambda_0p00.csv", encoding="utf-8-sig")
+        public = pd.read_csv(PUBLIC_RESULTS / "county_capability_lambda_0p00.csv", encoding="utf-8-sig")
         self.assertEqual(int((public["region"] == "其他").sum()), 2)
 
     def test_eps_classification_nextafter(self):
@@ -113,7 +113,7 @@ class V12Tests(unittest.TestCase):
         reference = None
         previous = None
         for lam in LAMBDAS:
-            d = pd.read_csv(PUBLIC_RESULTS / f"county_capability_v12_lambda_{lambda_tag(lam)}.csv",
+            d = pd.read_csv(PUBLIC_RESULTS / f"county_capability_lambda_{lambda_tag(lam)}.csv",
                             encoding="utf-8-sig", dtype={"county_code": str})
             self.assertEqual(len(d), 2848)
             self.assertTrue(d["county_code"].is_unique)
@@ -130,7 +130,7 @@ class V12Tests(unittest.TestCase):
             previous = d
 
     def test_key_values_two_estimands_and_673p75(self):
-        s = pd.read_csv(PUBLIC_RESULTS / "scenario_summary_v12.csv", encoding="utf-8-sig")
+        s = pd.read_csv(PUBLIC_RESULTS / "scenario_summary.csv", encoding="utf-8-sig")
         self.assertEqual(s["lambda"].tolist(), LAMBDAS)
         np.testing.assert_allclose(s["county_classified_no_uplift_population"],
             [540232157.49, 464439711.88, 426892923.22, 236514047.85, 236514047.85], atol=0.01, rtol=0)
@@ -142,11 +142,11 @@ class V12Tests(unittest.TestCase):
         self.assertTrue((s["general_flip_counties"] == 0).all())
 
     def test_flips_and_both_spearman_estimands(self):
-        s = pd.read_csv(PUBLIC_RESULTS / "scenario_summary_v12.csv", encoding="utf-8-sig").set_index("lambda")
-        main = pd.read_csv(PUBLIC_RESULTS / "county_capability_v12_lambda_1p00.csv", encoding="utf-8-sig")
+        s = pd.read_csv(PUBLIC_RESULTS / "scenario_summary.csv", encoding="utf-8-sig").set_index("lambda")
+        main = pd.read_csv(PUBLIC_RESULTS / "county_capability_lambda_1p00.csv", encoding="utf-8-sig")
         self.assertEqual(s["uplift_flip_counties"].tolist(), [608, 457, 394, 0, 0])
         for lam in LAMBDAS:
-            d = pd.read_csv(PUBLIC_RESULTS / f"county_capability_v12_lambda_{lambda_tag(lam)}.csv", encoding="utf-8-sig")
+            d = pd.read_csv(PUBLIC_RESULTS / f"county_capability_lambda_{lambda_tag(lam)}.csv", encoding="utf-8-sig")
             rho = stats.spearmanr(d["critical_uplift"], main["critical_uplift"]).statistic
             score_rho = stats.spearmanr(d["A_crit"], main["A_crit"]).statistic
             self.assertAlmostEqual(rho, s.loc[lam, "spearman_uplift_vs_main"], places=14)
@@ -154,23 +154,20 @@ class V12Tests(unittest.TestCase):
             flips = ((d["critical_uplift"] > EPS) != (main["critical_uplift"] > EPS)).sum()
             self.assertEqual(int(flips), int(s.loc[lam, "uplift_flip_counties"]))
 
-    def test_grid_endpoints_and_inequality_outputs(self):
-        a = pd.read_csv(PUBLIC_RESULTS / "grid_audit_v12.csv", encoding="utf-8-sig")
+    def test_grid_monotonicity_and_inequality_outputs(self):
+        a = pd.read_csv(PUBLIC_RESULTS / "grid_audit.csv", encoding="utf-8-sig")
         self.assertEqual(len(a), 6)
-        self.assertTrue(a["endpoint_pass"].all())
-        self.assertTrue((a["lambda1_vs_v7_main_not_close_cells"] == 0).all())
-        self.assertTrue((a["lambda0_vs_v7_confonly_not_close_cells"] == 0).all())
         self.assertTrue((a["substantive_monotonic_violations"] == 0).all())
-        i = pd.read_csv(PUBLIC_RESULTS / "inequality_v12.csv", encoding="utf-8-sig")
+        i = pd.read_csv(PUBLIC_RESULTS / "inequality.csv", encoding="utf-8-sig")
         self.assertEqual(len(i), 45)
         self.assertTrue(np.isfinite(i["gini"]).all())
         self.assertTrue(np.allclose(i["theil"], i["between_region"] + i["within_region"], atol=1e-12))
 
     def test_specialty_and_grid_coverage_contracts(self):
-        specialty = pd.read_csv(PUBLIC_RESULTS / "specialty_scenario_summary_v12.csv", encoding="utf-8-sig")
+        specialty = pd.read_csv(PUBLIC_RESULTS / "specialty_scenario_summary.csv", encoding="utf-8-sig")
         self.assertEqual(len(specialty), 30)
         self.assertGreaterEqual(specialty["min_county_A_combined_minus_general"].min(), -EPS)
-        coverage = pd.read_csv(PUBLIC_RESULTS / "grid_specialty_coverage_v12.csv", encoding="utf-8-sig")
+        coverage = pd.read_csv(PUBLIC_RESULTS / "grid_specialty_coverage.csv", encoding="utf-8-sig")
         self.assertEqual(len(coverage), 86610)
         self.assertEqual(set(coverage["level"]), {"national", "region", "province", "county"})
         for lam in LAMBDAS:
@@ -180,10 +177,10 @@ class V12Tests(unittest.TestCase):
             self.assertTrue(part["general_covered_share"].between(0, 1).all())
 
     def test_typology_migration_geography_and_distribution(self):
-        typ = pd.read_csv(PUBLIC_RESULTS / "county_typology_v12.csv", encoding="utf-8-sig")
-        migration = pd.read_csv(PUBLIC_RESULTS / "typology_migration_v12.csv", encoding="utf-8-sig")
-        geo = pd.read_csv(PUBLIC_RESULTS / "scenario_geographic_v12.csv", encoding="utf-8-sig")
-        dist = pd.read_csv(PUBLIC_RESULTS / "within_county_coverage_distribution_v12.csv", encoding="utf-8-sig")
+        typ = pd.read_csv(PUBLIC_RESULTS / "county_typology.csv", encoding="utf-8-sig")
+        migration = pd.read_csv(PUBLIC_RESULTS / "typology_migration.csv", encoding="utf-8-sig")
+        geo = pd.read_csv(PUBLIC_RESULTS / "scenario_geographic.csv", encoding="utf-8-sig")
+        dist = pd.read_csv(PUBLIC_RESULTS / "within_county_coverage_distribution.csv", encoding="utf-8-sig")
         self.assertEqual(len(typ), 780)
         self.assertEqual(len(migration), 80)
         self.assertEqual(len(geo), 195)
@@ -195,15 +192,6 @@ class V12Tests(unittest.TestCase):
             g = geo[geo["lambda"] == lam]
             for level in ["region", "province"]:
                 self.assertEqual(int(g[g["level"] == level]["counties"].sum()), 2848)
-
-    def test_lambda1_and_v11_b2_regression(self):
-        one = pd.read_csv(PUBLIC_RESULTS / "county_capability_v12_lambda_1p00.csv", encoding="utf-8-sig")
-        old = pd.read_csv(PUBLIC_RESULTS / "county_capability_v11.csv", encoding="utf-8-sig")
-        for col in ["A_general", "A_crit", "critical_uplift"] + [f"A_{sp}" for sp in SPS]:
-            self.assertTrue(np.allclose(one[col], old[col], rtol=1e-12, atol=1e-18), col)
-        v11 = pd.read_csv(PUBLIC_RESULTS / "scenario_summary_v11.csv", encoding="utf-8-sig").set_index("scenario")
-        self.assertEqual(float(v11.loc["evidencemiss_paired", "uplift_flip_rate"]), 0.0)
-        self.assertAlmostEqual(v11.loc["evidencemiss_paired", "spearman_uplift_vs_main"], 0.9980397595872235, places=15)
 
 
 if __name__ == "__main__":

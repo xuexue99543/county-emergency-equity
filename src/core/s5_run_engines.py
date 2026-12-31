@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Run only new v12 Ga2SFCA grids; all frozen v7/v11 outputs stay unchanged."""
+"""Run the construction-weight Ga2SFCA grids; frozen supply inputs stay unchanged."""
 from pathlib import Path
 import os
 import subprocess
@@ -24,7 +24,7 @@ def runs():
     for sp in SPS:
         for lam in LAMBDAS:
             t = tag(lam)
-            yield sp, lam, t, f"supply_v12_{sp}_lambda_{t}.csv"
+            yield sp, lam, t, f"supply_{sp}_lambda_{t}.csv"
 
 
 def main():
@@ -36,12 +36,12 @@ def main():
     print(f"TOTAL NEW RUNS: {len(jobs)}", flush=True)
     started = time.time()
     for i, (sp, lam, t, supply) in enumerate(jobs, 1):
-        out = f"grid_acc_v12_{sp}_lambda_{t}.csv"
+        out = f"grid_acc_{sp}_lambda_{t}.csv"
         if (RESTRICTED_ROOT / "results" / out).exists() and os.environ.get("V12_OVERWRITE") != "1":
             print(f"[{i}/{len(jobs)}] SKIP existing {out}", flush=True)
             continue
         cmd = [str(PY), str(ENGINE), str(REL_RESULTS / supply), str(REL_RESULTS / out),
-               "--d0", "60", "--decay", "gauss", "--tag", f"v12_{sp}_lambda_{t}"]
+               "--d0", "60", "--decay", "gauss", "--tag", f"{sp}_lambda_{t}"]
         print(f"[{i}/{len(jobs)}] RUN {sp} lambda={lam}", flush=True)
         subprocess.run(cmd, check=True)
     print(f"ALL_DONE minutes={(time.time()-started)/60:.2f}", flush=True)

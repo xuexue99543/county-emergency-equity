@@ -1,4 +1,4 @@
-"""Database-independent arithmetic and cross-table checks for public v11 tables."""
+"""Database-independent arithmetic and cross-table checks for the public derived tables."""
 from pathlib import Path
 import json
 import numpy as np
@@ -8,18 +8,28 @@ from scipy import stats
 ROOT = Path(__file__).resolve().parents[1]
 RES = ROOT / "results"
 EPS = 1e-15
+LAMBDAS = [0.0, 0.25, 0.5, 0.75, 1.0]
+SPS = ["cardiology", "neurology", "neurosurgery", "critical_care_medicine",
+       "trauma_orthopedics", "emergency_medicine"]
+TYPES = ["dual_covered", "general_covered_critical_beyond", "critical_only", "dual_beyond"]
 
 
-def close(a, b, tol=1e-7):
+def tag(lam):
+    return f"{lam:.2f}".replace(".", "p")
+
+
+def close(a, b, tol=1e-8):
     assert np.isclose(a, b, rtol=tol, atol=tol), (a, b)
 
 
 def gini(x, w):
+    x, w = np.asarray(x, float), np.asarray(w, float)
     order = np.argsort(x, kind="mergesort")
-    x, w = np.asarray(x)[order], np.asarray(w)[order]
-    cw = np.insert(np.cumsum(w) / np.sum(w), 0, 0.0)
+    x, w = x[order], w[order]
+    cw = np.insert(np.cumsum(w) / w.sum(), 0, 0.0)
     cx = np.insert(np.cumsum(x * w) / np.sum(x * w), 0, 0.0)
-    return float(max(0.0, 1 - 2 * np.trapezoid(cx, cw)))
+    integrate = np.trapezoid if hasattr(np, "trapezoid") else np.trapz
+    return float(max(0.0, 1 - 2 * integrate(cx, cw)))
 
 
 def theil(df, col):
@@ -36,152 +46,241 @@ def theil(df, col):
     return total, float(between)
 
 
+def weighted_quantile(values, weights, q):
+    values, weights = np.asarray(values, float), np.asarray(weights, float)
+    order = np.argsort(values, kind="mergesort")
+    v, w = values[order], weights[order]
+    c = (np.cumsum(w) - 0.5 * w) / w.sum()
+    return float(np.interp(q, c, v))
+
+
+def expected_coverage(df, lam):
+    rows = []
+    groups = [("national", "National", df)]
+    groups += [("region", key, g) for key, g in df.groupby("region", dropna=False)]
+    groups += [("province", key, g) for key, g in df.groupby("province", dropna=False)]
+    groups += [("county", key, g) for key, g in df.groupby("county_code", dropna=False)]
+    for level, geography, g in groups:
+        for sp in SPS:
+            pop = g["pop"].sum()
+            covered = g[f"grid_pop_cover_{sp}"].sum()
+            general = g[f"grid_pop_general_cover_{sp}"].sum()
+            rows.append({"scenario": f"lambda_{tag(lam)}", "lambda": lam,
+                         "level": level, "geography": str(geography), "specialty": sp,
+                         "population": pop, "covered_population": covered,
+                         "covered_share": covered / pop,
+                         "general_covered_population": general,
+                         "general_covered_share": general / pop})
+    return rows
+
+
 def main():
-    # Raw-row and key checks precede any filtering.
-    raw = pd.read_csv(RES / "county_capability_v11.csv", encoding="utf-8-sig",
-                      dtype={"county_code": str})
-    assert len(raw) == 2848, len(raw)
-    assert raw["county_code"].notna().all() and raw["county_code"].is_unique
-    df = raw[raw["province"].notna() & raw["typology"].notna()].copy()
-    assert len(df) == len(raw), "Filtering unexpectedly changed the analysis set"
-    for col in ["pop", "A_general", "A_crit", "critical_uplift"]:
-        df[col] = pd.to_numeric(df[col], errors="raise")
-    close(np.max(np.abs(df["critical_uplift"] - (df["A_crit"] - df["A_general"]))), 0, 1e-18)
-    gap = df["critical_uplift"] <= EPS
-    general = df["A_general"] > EPS
-    direct = gap & general
-    assert int(gap.sum()) == 781 and int(direct.sum()) == 625
-    close(df.loc[gap, "pop"].sum(), 236514047.85)
-    close(df.loc[direct, "pop"].sum(), 221414558.53)
-    expected_type = np.select(
-        [general & ~gap, general & gap, ~general & ~gap],
-        ["dual_covered", "general_covered_critical_beyond", "critical_only"],
-        default="dual_beyond")
-    assert (df["typology"].to_numpy() == expected_type).all()
-    assert (df["pop"] > 0).all()
-    for col in ["cover_general", "cover_crit", "cover_any_sp"]:
-        assert df[col].between(0, 1).all(), col
-    close((df["cover_general"] - df["grid_share_general"]).abs().max(), 0, 1e-15)
-    close((df["cover_crit"] - df["grid_share_combined"]).abs().max(), 0, 1e-15)
-    close((df["cover_any_sp"] - df["grid_share_any_specialty"]).abs().max(), 0, 1e-15)
-    for metric in ["general", "combined", "uplift", "any_specialty"]:
-        assert (df[f"grid_pop_{metric}"] >= -1e-6).all()
-        assert (df[f"grid_pop_{metric}"] <= df["pop"] + 1e-6).all()
-        close(df[f"grid_pop_{metric}"].sum(), (df[f"grid_share_{metric}"] * df["pop"]).sum(), 1e-8)
+    counties = {}
+    reference = None
+    previous = None
+    for lam in LAMBDAS:
+        d = pd.read_csv(RES / f"county_capability_lambda_{tag(lam)}.csv",
+                        encoding="utf-8-sig", dtype={"county_code": str})
+        assert len(d) == 2848 and d["county_code"].notna().all() and d["county_code"].is_unique
+        assert d["scenario"].eq(f"lambda_{tag(lam)}").all()
+        assert (d["lambda"] == lam).all()
+        close(d["critical_uplift"].sub(d["A_crit"] - d["A_general"]).abs().max(), 0, 1e-18)
+        assert d["critical_uplift"].min() >= -EPS
+        general = d["A_general"] > EPS
+        uplift = d["critical_uplift"] > EPS
+        expected_type = np.select([general & uplift, general & ~uplift, ~general & uplift],
+                                  ["dual_covered", "general_covered_critical_beyond", "critical_only"],
+                                  default="dual_beyond")
+        assert np.array_equal(d["typology"], expected_type)
+        for metric in ["general", "combined", "uplift", "any_specialty"]:
+            assert d[f"grid_pop_{metric}"].between(-1e-6, d["pop"] + 1e-6).all()
+            close((d[f"grid_share_{metric}"] * d["pop"] - d[f"grid_pop_{metric}"]).abs().max(), 0, 1e-6)
+        close((d["cover_general"] - d["grid_share_general"]).abs().max(), 0, 1e-15)
+        close((d["cover_crit"] - d["grid_share_combined"]).abs().max(), 0, 1e-15)
+        close((d["cover_any_sp"] - d["grid_share_any_specialty"]).abs().max(), 0, 1e-15)
+        close(d["grid_pop_no_uplift"].sum(), d["pop"].sum() - d["grid_pop_uplift"].sum())
+        if reference is None:
+            reference = d
+        else:
+            assert d["county_code"].equals(reference["county_code"])
+            np.testing.assert_array_equal(d["A_general"], reference["A_general"])
+            assert np.all(d["A_crit"].to_numpy() >= previous["A_crit"].to_numpy() - EPS)
+        previous = d
+        counties[lam] = d
+    main_df = counties[1.0]
 
-    # Four-type county and population sums.
-    typ = df.groupby("typology").agg(counties=("county_code", "size"), population=("pop", "sum"))
-    assert int(typ["counties"].sum()) == 2848
-    close(typ["population"].sum(), df["pop"].sum())
-    public_typ = pd.read_csv(RES / "county_typology_v11.csv", encoding="utf-8-sig")
-    public_typ = public_typ[(public_typ["scenario"] == "main") & (public_typ["level"] == "national")]
-    assert int(public_typ["counties"].sum()) == 2848
-    close(public_typ["population"].sum(), df["pop"].sum())
-    assert set(public_typ["typology"]) == set(typ.index)
+    summary = pd.read_csv(RES / "scenario_summary.csv", encoding="utf-8-sig")
+    assert summary["lambda"].tolist() == LAMBDAS and len(summary) == 5
+    for _, row in summary.iterrows():
+        lam = float(row["lambda"])
+        d = counties[lam]
+        gap = d["critical_uplift"] <= EPS
+        direct = gap & (d["A_general"] > EPS)
+        assert int(row.counties) == 2848
+        close(row.population, d["pop"].sum())
+        assert int(row.county_classified_no_uplift_counties) == int(gap.sum())
+        close(row.county_classified_no_uplift_population, d.loc[gap, "pop"].sum())
+        assert int(row.county_classified_general_no_uplift_counties) == int(direct.sum())
+        close(row.county_classified_general_no_uplift_population, d.loc[direct, "pop"].sum())
+        for name, col in [("grid_no_uplift_population", "grid_pop_no_uplift"),
+                          ("grid_general_covered_population", "grid_pop_general"),
+                          ("grid_combined_covered_population", "grid_pop_combined"),
+                          ("grid_uplift_population", "grid_pop_uplift")]:
+            close(getattr(row, name), d[col].sum())
+            close(getattr(row, name.replace("population", "share")), d[col].sum() / d["pop"].sum())
+        close(row.spearman_uplift_vs_main,
+              stats.spearmanr(d["critical_uplift"], main_df["critical_uplift"]).statistic)
+        close(row.spearman_A_crit_vs_main,
+              stats.spearmanr(d["A_crit"], main_df["A_crit"]).statistic)
+        flips = (d["critical_uplift"] > EPS) != (main_df["critical_uplift"] > EPS)
+        general_flips = (d["A_general"] > EPS) != (main_df["A_general"] > EPS)
+        assert int(row.uplift_flip_counties) == int(flips.sum())
+        close(row.uplift_flip_rate, flips.mean())
+        assert int(row.uplift_loss_vs_main_counties) == int(((main_df["critical_uplift"] > EPS) & (d["critical_uplift"] <= EPS)).sum())
+        assert int(row.uplift_gain_vs_main_counties) == int(((main_df["critical_uplift"] <= EPS) & (d["critical_uplift"] > EPS)).sum())
+        assert int(row.general_flip_counties) == int(general_flips.sum())
+    up = summary["grid_uplift_population"].to_numpy()
+    no = summary["grid_no_uplift_population"].to_numpy()
+    assert np.all(np.diff(up) >= 0) and np.all(np.diff(no) <= 0)
+    np.testing.assert_allclose(summary["county_classified_no_uplift_population"],
+        [540232157.49, 464439711.88, 426892923.22, 236514047.85, 236514047.85], rtol=0, atol=.01)
+    np.testing.assert_allclose(no, [695410458.15, 639060559.35, 602611374.75, 436872720.40, 436872046.65], rtol=0, atol=.01)
+    assert summary["uplift_flip_counties"].tolist() == [608, 457, 394, 0, 0]
+    close(no[3] - no[4], 673.75, 1e-8)
 
-    # Regional/provincial tables must add back to the national population and grid totals.
-    geo = pd.read_csv(RES / "scenario_geographic_v11.csv", encoding="utf-8-sig")
-    main_geo = geo[geo["scenario"] == "main"]
-    national = main_geo[main_geo["level"] == "national"].iloc[0]
-    for level in ["region", "province"]:
-        part = main_geo[main_geo["level"] == level]
-        close(part["population"].sum(), df["pop"].sum())
-        assert int(part["counties"].sum()) == 2848
-        for metric in ["grid_pop_general", "grid_pop_combined", "grid_pop_uplift"]:
-            close(part[metric].sum(), df[metric].sum())
-        published_name = "Table4_region_v11.csv" if level == "region" else "Table7_provincial_v11.csv"
-        published = pd.read_csv(RES / published_name, encoding="utf-8-sig")
-        assert len(published) == len(part)
-        compare = part.merge(published, on=["scenario", "level", "geography"], suffixes=("_a", "_b"))
-        assert len(compare) == len(part)
-        close((compare["population_a"] - compare["population_b"]).abs().max(), 0, 1e-8)
-    close(national["population"], df["pop"].sum())
+    # Aggregated supply/source audits expose counts and weights, never hospital rows.
+    source = pd.read_csv(RES / "construction_source_records.csv", encoding="utf-8-sig")
+    assert source.groupby("status")["eligible_source_records"].sum().to_dict() == {"build": 456, "confirmed": 902}
+    occ = pd.read_csv(RES / "supply_construction.csv", encoding="utf-8-sig")
+    assert int(occ["main_occurrences"].sum()) == 15587
+    assert int(occ["general_positive_occurrences"].sum()) == 15425
+    assert int(occ["build_occurrences"].sum()) == 405 and int(occ["confirmed_occurrences"].sum()) == 865
+    assert int(occ["general_only_occurrences"].sum()) == 14317
+    weights = pd.read_csv(RES / "supply_weight_audit.csv", encoding="utf-8-sig")
+    assert len(weights) == 30 and weights["rows_and_coordinates_match_main"].all()
+    for _, g in weights.groupby("specialty"):
+        g = g.sort_values("lambda")
+        assert g["lambda"].tolist() == LAMBDAS
+        for col in ["general_weight_sum", "confirmed_weight_sum", "general_only_weight_sum"]:
+            assert g[col].nunique() == 1
+        assert np.all(np.diff(g["combined_weight_sum"]) >= 0)
+        assert g["min_combined_minus_general"].min() >= -EPS
+    np.testing.assert_allclose(weights.groupby("lambda")["combined_weight_sum"].sum(),
+                               [10243.6, 10264.95, 10291.9, 10362.8, 10487.2], rtol=0, atol=1e-9)
 
-    # Specialty coverage at all geographic levels must be internally consistent.
-    sp = pd.read_csv(RES / "grid_specialty_coverage_v11.csv", encoding="utf-8-sig")
-    assert set(sp["level"]) == {"national", "region", "province", "county"}
-    assert len(sp[sp["level"] == "county"]) == 2848 * 6
-    for level in ["region", "province", "county"]:
-        part = sp[sp["level"] == level].groupby("specialty")["covered_population"].sum()
-        nat = sp[sp["level"] == "national"].set_index("specialty")["covered_population"]
-        close((part.sort_index() - nat.sort_index()).abs().max(), 0, 1e-6)
+    # Independent weighted Gini/Theil calculations for every scenario and measure.
+    inequality = pd.read_csv(RES / "inequality.csv", encoding="utf-8-sig")
+    assert len(inequality) == 45
+    for _, row in inequality.iterrows():
+        lam = float(row["lambda"])
+        d = counties[lam]
+        total, between = theil(d, row.measure)
+        close(row.gini, gini(d[row.measure], d["pop"]), 1e-12)
+        close(row.theil, total, 1e-12)
+        close(row.between_region, between, 1e-12)
+        close(row.within_region, total - between, 1e-12)
+        close(row.between_share, between / total, 1e-12)
 
-    # Scenario summary and paired evidence-missing values must match their county files.
-    summary = pd.read_csv(RES / "scenario_summary_v11.csv", encoding="utf-8-sig").set_index("scenario")
-    assert "evidencemiss_paired" in summary.index
-    for tag in summary.index:
-        filename = "county_capability_v11.csv" if tag == "main" else f"county_{tag}_v11.csv"
-        d = pd.read_csv(RES / filename, encoding="utf-8-sig", dtype={"county_code": str})
-        assert len(d) == 2848 and d["county_code"].is_unique
-        row = summary.loc[tag]
-        close(row["population"], d["pop"].sum())
-        close(row["grid_uplift_population"], d["grid_pop_uplift"].sum())
-        close(row["grid_no_uplift_population"], d["pop"].sum() - d["grid_pop_uplift"].sum())
+    # National/region/province aggregates and four-type/migration tables.
+    geo = pd.read_csv(RES / "scenario_geographic.csv", encoding="utf-8-sig")
+    typ = pd.read_csv(RES / "county_typology.csv", encoding="utf-8-sig")
+    migration = pd.read_csv(RES / "typology_migration.csv", encoding="utf-8-sig")
+    assert len(geo) == 195 and len(typ) == 780 and len(migration) == 80
+    for lam in LAMBDAS:
+        d = counties[lam]
+        for level, col in [("national", None), ("region", "region"), ("province", "province")]:
+            groups = [("National", d)] if col is None else list(d.groupby(col, dropna=False))
+            part = geo[(geo["lambda"] == lam) & (geo["level"] == level)].set_index("geography")
+            assert len(part) == len(groups)
+            for name, g in groups:
+                row = part.loc[name]
+                assert int(row["counties"]) == len(g)
+                close(row["population"], g["pop"].sum())
+                close(row["county_classified_no_uplift_population"], g.loc[g["critical_uplift"] <= EPS, "pop"].sum())
+                for metric in ["general", "combined", "uplift", "any_specialty"]:
+                    close(row[f"grid_pop_{metric}"], g[f"grid_pop_{metric}"].sum())
+        national_typ = typ[(typ["lambda"] == lam) & (typ["level"] == "national")].set_index("typology")
+        assert int(national_typ["counties"].sum()) == 2848
+        for kind in TYPES:
+            h = d[d["typology"] == kind]
+            assert int(national_typ.loc[kind, "counties"]) == len(h)
+            close(national_typ.loc[kind, "population"], h["pop"].sum())
+        ct = pd.crosstab(main_df["typology"], d["typology"]).reindex(index=TYPES, columns=TYPES, fill_value=0)
+        published = migration[migration["lambda"] == lam].set_index(["main_typology", "scenario_typology"])
+        for before in TYPES:
+            for after in TYPES:
+                assert int(published.loc[(before, after), "counties"]) == int(ct.loc[before, after])
 
-    paired = pd.read_csv(RES / "county_evidencemiss_paired_v11.csv", encoding="utf-8-sig",
-                         dtype={"county_code": str})
-    assert paired["critical_uplift"].min() >= -EPS, "Substantive negative paired uplift"
-    assert (paired["county_code"].to_numpy() == df["county_code"].to_numpy()).all()
-    flips = ((paired["critical_uplift"] > EPS) != (df["critical_uplift"] > EPS))
-    close(summary.loc["evidencemiss_paired", "uplift_flip_rate"], flips.mean())
-    close(summary.loc["evidencemiss_paired", "spearman_uplift_vs_main"],
-          stats.spearmanr(paired["critical_uplift"], df["critical_uplift"]).statistic)
+    # Six-specialty means, minima, and all geographic grid-resident coverage rows.
+    specialty = pd.read_csv(RES / "specialty_scenario_summary.csv", encoding="utf-8-sig")
+    assert len(specialty) == 30
+    for _, row in specialty.iterrows():
+        lam = float(row["lambda"])
+        d, sp = counties[lam], row.specialty
+        close(row.population_weighted_A_combined, np.average(d[f"A_{sp}"], weights=d["pop"]))
+        close(row.population_weighted_A_general, np.average(d[f"L0_{sp}"], weights=d["pop"]))
+        close(row.population_weighted_A_uplift, np.average(d[f"A_{sp}"] - d[f"L0_{sp}"], weights=d["pop"]))
+        assert int(row.combined_positive_counties) == int((d[f"A_{sp}"] > EPS).sum())
+        assert int(row.general_positive_counties) == int((d[f"L0_{sp}"] > EPS).sum())
+        close(row.combined_covered_population, d[f"grid_pop_cover_{sp}"].sum())
+        close(row.general_covered_population, d[f"grid_pop_general_cover_{sp}"].sum())
+        close(row.min_county_A_combined_minus_general, (d[f"A_{sp}"] - d[f"L0_{sp}"]).min(), 1e-18)
+    published_coverage = pd.read_csv(RES / "grid_specialty_coverage.csv", encoding="utf-8-sig",
+                                     dtype={"geography": str})
+    expected = pd.DataFrame([r for lam in LAMBDAS for r in expected_coverage(counties[lam], lam)])
+    keys = ["scenario", "lambda", "level", "geography", "specialty"]
+    assert len(published_coverage) == len(expected) == 86610
+    compared = expected.merge(published_coverage, on=keys, suffixes=("_e", "_p"), validate="one_to_one")
+    assert len(compared) == len(expected)
+    for col in ["population", "covered_population", "covered_share", "general_covered_population", "general_covered_share"]:
+        tolerance = 1e-6 if "population" in col else 1e-12
+        close(np.max(np.abs(compared[f"{col}_e"] - compared[f"{col}_p"])), 0, tolerance)
 
-    migrations = pd.read_csv(RES / "typology_migration_v11.csv", encoding="utf-8-sig")
-    expected_migration = pd.crosstab(df["typology"], paired["typology"])
-    published_migration = migrations[migrations["scenario"] == "evidencemiss_paired"]
-    assert int(published_migration["counties"].sum()) == 2848
-    for (main_type, paired_type), n in expected_migration.stack().items():
-        match = published_migration[(published_migration["main_typology"] == main_type) &
-                                    (published_migration["scenario_typology"] == paired_type)]
-        assert len(match) == 1 and int(match.iloc[0]["counties"]) == int(n)
+    # Quantiles use only county-level coverage summaries, not individual grid rows.
+    distribution = pd.read_csv(RES / "within_county_coverage_distribution.csv", encoding="utf-8-sig")
+    assert len(distribution) == 675
+    for _, row in distribution.iterrows():
+        lam = float(row["lambda"])
+        d = counties[lam]
+        if row.weighting == "population_weighted":
+            value = weighted_quantile(d[row.metric], d["pop"], float(row["quantile"]))
+        elif str(row["quantile"]) == "mean":
+            value = d[row.metric].mean()
+        else:
+            value = d[row.metric].quantile(float(row["quantile"]))
+        close(row.within_county_population_share, value, 1e-12)
 
-    inequality = pd.read_csv(RES / "inequality_v11.csv", encoding="utf-8-sig")
-    paired_inequality = inequality[inequality["scenario"] == "evidencemiss_paired"].set_index("measure")
-    for measure, row in paired_inequality.iterrows():
-        total, between = theil(paired, measure)
-        close(row["gini"], gini(paired[measure].to_numpy(float), paired["pop"].to_numpy(float)))
-        close(row["theil"], total)
-        close(row["between_region"], between)
-        close(row["between_share"], between / total)
-
-    # One Thousand-County result: counts, OR, exact Fisher p, and CI all agree.
-    qx = pd.read_csv(RES / "qianxian_validation_v11.csv", encoding="utf-8-sig").iloc[0]
-    a, b = int(qx["qianxian_gap_a"]), int(qx["qianxian_other_b"])
-    c, e = int(qx["other_gap_c"]), int(qx["other_other_d"])
-    assert a + b + c + e == 2848 and int(qx["name_fix_count"]) == 5
-    odds, p = stats.fisher_exact([[a, b], [c, e]], alternative="two-sided")
-    close(qx["odds_ratio"], odds)
-    close(qx["fisher_exact_two_sided_p"], p)
-    se = np.sqrt(1/a + 1/b + 1/c + 1/e)
-    z = stats.norm.ppf(.975)
-    close(qx["or_ci95_low"], np.exp(np.log(odds) - z*se))
-    close(qx["or_ci95_high"], np.exp(np.log(odds) + z*se))
+    grid_audit = pd.read_csv(RES / "grid_audit.csv", encoding="utf-8-sig")
+    assert len(grid_audit) == 6
+    assert (grid_audit["substantive_monotonic_violations"] == 0).all()
+    endpoint = json.loads((RES / "endpoint_validation.json").read_text(encoding="utf-8"))
+    assert endpoint["grid_substantive_monotonic_violations"] == 0
+    assert endpoint["tolerance"] == {"substantive_EPS": EPS}
+    manifest = json.loads((RES / "analysis_manifest.json").read_text(encoding="utf-8"))
+    assert manifest["lambda_values"] == LAMBDAS and manifest["counties"] == 2848 and manifest["eps"] == EPS
+    headline = json.loads((RES / "repair_headline.json").read_text(encoding="utf-8"))
+    assert len(headline["scenarios"]) == 5 and headline["endpoint_validation"] == endpoint
 
     result = {
-        "status": "PASS", "scope": "derived public table arithmetic and cross-table consistency; not a rerun of restricted spatial inputs",
-        "raw_counties": len(raw), "unique_county_codes": int(raw["county_code"].nunique()),
-        "population_million": df["pop"].sum()/1e6,
-        "county_classified_no_uplift": {"counties": int(gap.sum()),
-            "population_million": df.loc[gap, "pop"].sum()/1e6},
-        "grid_resident_no_uplift_population_million": (df["pop"].sum()-df["grid_pop_uplift"].sum())/1e6,
-        "grid_resident_general_covered_population_million": df["grid_pop_general"].sum()/1e6,
-        "grid_resident_combined_covered_population_million": df["grid_pop_combined"].sum()/1e6,
-        "grid_resident_uplift_population_million": df["grid_pop_uplift"].sum()/1e6,
-        "paired_evidencemissing_flip_rate": float(summary.loc["evidencemiss_paired", "uplift_flip_rate"]),
-        "paired_evidencemissing_flip_counties": int(flips.sum()),
-        "paired_evidencemissing_min_county_uplift": float(paired["critical_uplift"].min()),
-        "paired_evidencemissing_spearman_uplift_vs_main": float(summary.loc["evidencemiss_paired", "spearman_uplift_vs_main"]),
-        "paired_evidencemissing_uplift_gini": float(paired_inequality.loc["critical_uplift", "gini"]),
-        "paired_evidencemissing_uplift_theil": float(paired_inequality.loc["critical_uplift", "theil"]),
-        "qianxian": {"table": [[a, b], [c, e]], "odds_ratio": odds,
-                     "fisher_exact_two_sided_p": p,
-                     "ci95": [float(qx["or_ci95_low"]), float(qx["or_ci95_high"])]},
+        "status": "PASS",
+        "scope": "derived public table arithmetic and cross-table consistency; not a rerun of restricted spatial inputs",
+        "lambda_values": LAMBDAS,
+        "raw_counties_per_lambda": 2848,
+        "county_classified_no_uplift_population": summary["county_classified_no_uplift_population"].tolist(),
+        "grid_no_uplift_population": no.tolist(),
+        "lambda_0p75_minus_lambda_1_grid_no_uplift_population": float(no[3] - no[4]),
+        "spearman_uplift_vs_main": summary["spearman_uplift_vs_main"].tolist(),
+        "spearman_A_crit_vs_main_note": "combined-score rank stability only; not uplift robustness",
+        "uplift_flip_counties": summary["uplift_flip_counties"].astype(int).tolist(),
+        "source_records": {"build": 456, "confirmed": 902},
+        "main_occurrences": {"build": 405, "confirmed": 865, "L0_positive": 15425},
+        "public_grid_rows_released": 0,
+        "public_hospital_rows_released": 0,
     }
-    out = RES / "open_validation_summary_v11.json"
+    out = RES / "open_validation_summary.json"
     out.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(result, ensure_ascii=False, indent=2))
-    print(f"PASS: v11 open-data checks; saved {out}")
+    print(f"PASS: open-data checks; saved {out}")
 
 
 if __name__ == "__main__":

@@ -12,9 +12,9 @@
   "county_classified_no_uplift_population": [
     540232157.49,
     464439711.88,
-    426892923.22,
-    236514047.84999996,
-    236514047.84999996
+    426892923.21999997,
+    236514047.84999993,
+    236514047.84999993
   ],
   "grid_no_uplift_population": [
     695410458.1499999,
@@ -28,7 +28,7 @@
     0.757734761261463,
     0.8293741048140212,
     0.8606005931257095,
-    0.9874017534953772,
+    0.9874017534953773,
     1.0
   ],
   "spearman_A_crit_vs_main_note": "combined-score rank stability only; not uplift robustness",
@@ -48,8 +48,6 @@
     "confirmed": 865,
     "L0_positive": 15425
   },
-  "grid_endpoint_pass": true,
-  "v11_B2_unchanged": true,
   "public_grid_rows_released": 0,
   "public_hospital_rows_released": 0
 }

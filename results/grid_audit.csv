@@ -1,0 +1,7 @@
+﻿specialty,raw_grid_rows,substantive_monotonic_violations,negative_EPS_dust_cells,min_delta_lambda_0p25_minus_previous,substantive_violations_lambda_0p25,min_delta_lambda_0p50_minus_previous,substantive_violations_lambda_0p50,min_delta_lambda_0p75_minus_previous,substantive_violations_lambda_0p75,min_delta_lambda_1p00_minus_previous,substantive_violations_lambda_1p00
+cardiology,10827239,0,0,0.0,0,0.0,0,0.0,0,0.0,0
+neurology,10827239,0,0,0.0,0,0.0,0,0.0,0,0.0,0
+neurosurgery,10827239,0,0,0.0,0,0.0,0,0.0,0,0.0,0
+critical_care_medicine,10827239,0,0,0.0,0,0.0,0,0.0,0,0.0,0
+trauma_orthopedics,10827239,0,0,0.0,0,0.0,0,0.0,0,0.0,0
+emergency_medicine,10827239,0,0,0.0,0,0.0,0,0.0,0,0.0,0

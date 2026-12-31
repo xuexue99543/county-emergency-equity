@@ -1,5 +1,5 @@
 {
-  "source": "frozen v7 main/downw/confonly/l0only CSVs; raw key_specialty_all_v10 only for source-record counts",
+  "source": "frozen main/downw/confonly/l0only CSVs; raw key_specialty_all only for source-record counts",
   "lambda_values": [
     0.0,
     0.25,
@@ -17,6 +17,5 @@
   "source_build_records": 456,
   "source_confirmed_records": 902,
   "database_access": false,
-  "online_data_access": false,
-  "v11_files_modified": false
+  "online_data_access": false
 }

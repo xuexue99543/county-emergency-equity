@@ -18,6 +18,5 @@
   "gini": "population weighted; Lorenz includes (0,0); x<-EPS rejected; only EPS-sized negative dust set to zero",
   "theil": "national total and region between/within decomposition",
   "database_access": false,
-  "online_data_access": false,
-  "v11_main_used_only_as_frozen_comparator": true
+  "online_data_access": false
 }
