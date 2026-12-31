@@ -1,0 +1,22 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+*.env
+restricted_data/
+pipeline_lib/
+*.sqlite
+*.db
+*.tif
+*.tiff
+# Generated result figures and maps are not hosted in this repository.
+results/figures/
+*.png
+*.jpg
+*.jpeg
+*.svg
+*.pgpass
+*secret*
+*credential*
+~$*
+.DS_Store

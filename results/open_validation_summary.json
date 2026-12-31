@@ -1,0 +1,45 @@
+{
+  "counties": 2848,
+  "population_million": 1437.787,
+  "no_detected_certified_specialty_uplift": {
+    "counties": 781,
+    "population_million": 236.514,
+    "population_share_percent": 16.4
+  },
+  "general_covered_but_no_uplift": {
+    "counties": 625,
+    "population_million": 221.415
+  },
+  "regional_decomposition": [
+    {
+      "region": "东北",
+      "population_million": 113.995,
+      "no_uplift_population_million": 32.33,
+      "no_uplift_share_percent": 28.4
+    },
+    {
+      "region": "东部",
+      "population_million": 580.217,
+      "no_uplift_population_million": 67.189,
+      "no_uplift_share_percent": 11.6
+    },
+    {
+      "region": "中部",
+      "population_million": 369.097,
+      "no_uplift_population_million": 26.674,
+      "no_uplift_share_percent": 7.2
+    },
+    {
+      "region": "其他",
+      "population_million": 0.03,
+      "no_uplift_population_million": 0.0,
+      "no_uplift_share_percent": 0.0
+    },
+    {
+      "region": "西部",
+      "population_million": 374.447,
+      "no_uplift_population_million": 110.32,
+      "no_uplift_share_percent": 29.5
+    }
+  ]
+}
