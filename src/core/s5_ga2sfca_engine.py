@@ -6,8 +6,8 @@ RESTRICTED_ROOT = Path(os.environ.get('RESTRICTED_DATA_ROOT', PROJECT_ROOT / 're
 # -*- coding: utf-8 -*-
 """S5 Step6: 能力加权 Ga2SFCA 主引擎（可复用）。
 用法: python s5_ga2sfca_engine.py <supply_csv> <out_csv> [--d0 60] [--supply-col S] [--weight-col w]
-- 需求: data_store/raw/worldpop_chn_2020_1km_grid.csv (10.83M 1km 网格)
-- 距离: 大圆距离(3D 单位球 cKDTree), 经 technical_validation 校准(60min≈61km)
+- 需求: RESTRICTED_DATA_ROOT/raw/worldpop_chn_2020_1km_grid.csv (10.83M 1km 网格)
+- 距离: 大圆距离(3D 单位球 cKDTree)；d0 单位为 km，不是实测车程分钟
 - 衰减: 高斯 f(d)=[exp(-0.5(d/d0)^2)-exp(-0.5)]/[1-exp(-0.5)], d<=d0
 - 两遍: D_j=Σ pop f(d); A_i=Σ (S_j w_j/D_j) f(d_ij); D_j=0 → c_j=0
 """

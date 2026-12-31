@@ -9,7 +9,7 @@ import subprocess, sys, time
 
 PY = sys.executable
 ENG = str(PROJECT_ROOT / "src/core/s5_ga2sfca_engine.py")
-R = "2026-12-29_ijeqh-county-prehospital-capability-gap/results"
+R = "results"
 SPS = ["cardiology", "neurology", "neurosurgery", "critical_care_medicine",
        "trauma_orthopedics", "emergency_medicine"]
 

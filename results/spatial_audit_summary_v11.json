@@ -1,0 +1,7 @@
+{
+  "unique_appended_hospital_coordinate_keys": 8356,
+  "appended_hospital_specialty_rows": 41537,
+  "unique_certification_only_hospital_coordinate_keys": 94,
+  "certification_only_hospital_specialty_rows": 162,
+  "geographic_assignment": "nearest county-mapped 1-km grid; inferred, not source county field"
+}

@@ -2,7 +2,7 @@
 
 | Input/output | Role | Public repository status | Source or access condition |
 |---|---|---|---|
-| County capability table | Public derived output | Included | `results/county_capability_v7.csv` |
+| County capability table | Public derived output | Included | `results/county_capability_v11.csv` |
 | Provincial, inequality, specialty and validation tables | Public derived outputs | Included | `results/` |
 | WorldPop China 2020 1-km UN-adjusted population count | Population denominator | Not redistributed | WorldPop, DOI: https://doi.org/10.5258/SOTON/WP00671; dataset page: https://hub.worldpop.org/geodata/summary?id=34879 |
 | National Stroke Center Platform hospital list | External cross-source validation | Not redistributed | https://csp.ncmi.cn/ |
@@ -14,3 +14,7 @@
 | Prehospital emergency-care guiding opinions | Policy context | Link only | https://www.nhc.gov.cn/yzygj/c100068/202009/0e8bdf2cf2c7414e8e29254d2ac2d1c5.shtml |
 
 No patient-level records, patient identifiers, database credentials or licensed raw hospital files are present in this repository.
+
+## Provenance and workflow limits
+
+This table documents source categories and redistribution rights; it is not a complete batch-level archive of every institution notice, publication date, URL and access date. Commercial provider/version details and raw acquisition files are withheld where redistribution is not authorized. The public release therefore supports independent validation of the derived tables, not unrestricted reconstruction of the hospital-level pipeline. Pending evidence-flow items remain explicit in `results/flow_evidence_status_v11.csv`.

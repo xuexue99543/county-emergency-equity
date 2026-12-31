@@ -1,0 +1,39 @@
+{
+  "status": "PASS",
+  "scope": "derived public table arithmetic and cross-table consistency; not a rerun of restricted spatial inputs",
+  "raw_counties": 2848,
+  "unique_county_codes": 2848,
+  "population_million": 1437.78698031,
+  "county_classified_no_uplift": {
+    "counties": 781,
+    "population_million": 236.51404784999994
+  },
+  "grid_resident_no_uplift_population_million": 436.87204664999985,
+  "grid_resident_general_covered_population_million": 1385.7622321400002,
+  "grid_resident_combined_covered_population_million": 1388.01697082,
+  "grid_resident_uplift_population_million": 1000.9149336600001,
+  "paired_evidencemissing_flip_rate": 0.0,
+  "paired_evidencemissing_flip_counties": 0,
+  "paired_evidencemissing_min_county_uplift": -6.776263578034403e-21,
+  "paired_evidencemissing_spearman_uplift_vs_main": 0.9980397595872234,
+  "paired_evidencemissing_uplift_gini": 0.6448030222307062,
+  "paired_evidencemissing_uplift_theil": 0.7754745065212052,
+  "qianxian": {
+    "table": [
+      [
+        236,
+        958
+      ],
+      [
+        389,
+        1265
+      ]
+    ],
+    "odds_ratio": 0.801101266026587,
+    "fisher_exact_two_sided_p": 0.017091232903699842,
+    "ci95": [
+      0.6676612494893868,
+      0.9612108519405724
+    ]
+  }
+}

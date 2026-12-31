@@ -17,7 +17,7 @@ import psycopg2
 import pandas as pd
 
 DB = dict(host="localhost", port=5432, dbname="geo_health", user="postgres", password=os.environ["PGPASSWORD"])
-RES = str(PROJECT_ROOT) + "/results"
+RES = str(RESTRICTED_ROOT) + "/results"
 RAW = str(RESTRICTED_ROOT) + "/raw/key_specialty"
 SPS = ["cardiology", "neurology", "neurosurgery", "critical_care_medicine",
        "trauma_orthopedics", "emergency_medicine"]

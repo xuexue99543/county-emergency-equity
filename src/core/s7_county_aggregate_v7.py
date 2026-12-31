@@ -10,9 +10,10 @@ import pandas as pd
 import psycopg2
 
 BASE = str(RESTRICTED_ROOT)
-R = f"{BASE}/2026-12-29_ijeqh-county-prehospital-capability-gap/results/"
+R = f"{BASE}/results/"
 SPS = ["cardiology", "neurology", "neurosurgery", "critical_care_medicine",
        "trauma_orthopedics", "emergency_medicine"]
+EPS = 1e-15
 
 cmap = pd.read_csv(R + "grid_county_map.csv")
 pop = pd.read_csv(f"{BASE}/raw/worldpop_chn_2020_1km_grid.csv")[["pop"]]
@@ -31,6 +32,9 @@ for sp in SPS:
     grid[f"l0_{sp}"] = load_col(f"grid_acc_v7_{sp}_l0only.csv", f"l0_{sp}")
 grid["A_stroke"] = load_col("grid_acc_cert_wlvl_d60.csv", "A_stroke")
 grid["A_tert"] = load_col("grid_acc_tert_eq_d60.csv", "A_tert")
+grid["_combined"] = grid[[f"sp_{sp}" for sp in SPS]].mean(axis=1)
+grid["_general"] = grid[[f"l0_{sp}" for sp in SPS]].mean(axis=1)
+grid["_any_sp"] = grid[[f"sp_{sp}" for sp in SPS]].gt(EPS).any(axis=1)
 
 
 def pw(d, v):
@@ -45,16 +49,16 @@ agg = grid.groupby("county_code").apply(
         **{f"L0_{sp}": pw(d, f"l0_{sp}") for sp in SPS},
         "A_stroke": pw(d, "A_stroke"),
         "A_tert": pw(d, "A_tert"),
-        **{f"cover_{sp}": np.average(d[f"sp_{sp}"] > 0, weights=d["pop"]) for sp in SPS},
+        **{f"cover_{sp}": np.average(d[f"sp_{sp}"] > EPS, weights=d["pop"]) for sp in SPS},
+        "cover_general": np.average(d["_general"] > EPS, weights=d["pop"]),
+        "cover_crit": np.average(d["_combined"] > EPS, weights=d["pop"]),
+        "cover_any_sp": np.average(d["_any_sp"], weights=d["pop"]),
     }), include_groups=False).reset_index()
 
 sp_cols = [f"A_{sp}" for sp in SPS]
 l0_cols = [f"L0_{sp}" for sp in SPS]
 agg["A_crit"] = agg[sp_cols].mean(axis=1)
 agg["A_general"] = agg[l0_cols].mean(axis=1)
-agg["cover_crit"] = agg[[f"cover_{sp}" for sp in SPS]].mean(axis=1)
-agg["cover_any_sp"] = (agg[sp_cols] > 0).any(axis=1).astype(float)
-agg["cover_general"] = agg[[f"cover_{sp}" for sp in SPS]].mean(axis=1)
 agg["critical_uplift"] = agg["A_crit"] - agg["A_general"]
 
 conn = psycopg2.connect(host="localhost", port=5432, dbname="geo_health",
@@ -73,7 +77,7 @@ agg["region"] = agg["province"].map(lambda p: next((k for k, vs in region_map.it
 
 
 def typ(r):
-    a, b = r["A_general"] > 0, r["critical_uplift"] > 0
+    a, b = r["A_general"] > EPS, r["critical_uplift"] > EPS
     if a and b: return "dual_covered"
     if a and not b: return "general_covered_critical_beyond"
     if not a and b: return "critical_only"
@@ -86,17 +90,17 @@ t["pop_share"] = (t["pop"] / t["pop"].sum() * 100).round(1)
 t["county_share"] = (t["counties"] / t["counties"].sum() * 100).round(1)
 print("=== 县域四型 v7 (同权主分析) ===")
 print(t.to_string(index=False))
-print("\nA_general>0 人口:", round(agg.loc[agg["A_general"] > 0, "pop"].sum() / 1e8, 3), "亿")
-print("A_crit>0 人口:", round(agg.loc[agg["A_crit"] > 0, "pop"].sum() / 1e8, 3), "亿")
-print("危重增量缺如人口:", round(agg.loc[agg["critical_uplift"] <= 0, "pop"].sum() / 1e8, 3), "亿")
+print("\nA_general>EPS 县分类人口:", round(agg.loc[agg["A_general"] > EPS, "pop"].sum() / 1e8, 3), "亿")
+print("A_crit>EPS 县分类人口:", round(agg.loc[agg["A_crit"] > EPS, "pop"].sum() / 1e8, 3), "亿")
+print("县均值无增量分类人口:", round(agg.loc[agg["critical_uplift"] <= EPS, "pop"].sum() / 1e8, 3), "亿")
 
 
 def gini(x, w_):
     i = np.argsort(x); x, w_ = np.asarray(x, float)[i], np.asarray(w_, float)[i]
     cw = np.cumsum(w_); cx = np.cumsum(x * w_)
     if cw[-1] == 0 or cx[-1] == 0: return np.nan
-    cw /= cw[-1]; cx /= cx[-1]
-    return 1 - 2 * np.trapezoid(cx, cw)
+    cw = np.insert(cw / cw[-1], 0, 0.0); cx = np.insert(cx / cx[-1], 0, 0.0)
+    return max(0.0, 1 - 2 * np.trapezoid(cx, cw))
 
 
 def theil_decomp(df, val, grp):
@@ -126,8 +130,8 @@ pd.DataFrame(ineq).to_csv(R + "inequality_v7.csv", index=False, encoding="utf-8-
 rows = []
 for sp in SPS:
     col = f"A_{sp}"
-    rows.append({"specialty": sp, "counties_covered": int((agg[col] > 0).sum()),
-                 "pop_covered_share": round(agg.loc[agg[col] > 0, "pop"].sum() / agg["pop"].sum(), 3),
+    rows.append({"specialty": sp, "counties_covered": int((agg[col] > EPS).sum()),
+                 "pop_covered_share": round(np.average(agg[f"cover_{sp}"], weights=agg["pop"]), 3),
                  "gini": round(gini(agg[col].values, agg["pop"].values), 3)})
 pd.DataFrame(rows).to_csv(R + "per_specialty_stats_v7.csv", index=False, encoding="utf-8-sig")
 

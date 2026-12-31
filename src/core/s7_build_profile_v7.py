@@ -28,7 +28,7 @@ import pandas as pd
 
 DB = dict(host="localhost", port=5432, dbname="geo_health", user="postgres", password=os.environ["PGPASSWORD"])
 RAW = str(RESTRICTED_ROOT) + "/raw/key_specialty"
-BASE = str(PROJECT_ROOT) + ""
+BASE = str(RESTRICTED_ROOT)
 SPS = ["cardiology", "neurology", "neurosurgery", "critical_care_medicine",
        "trauma_orthopedics", "emergency_medicine"]
 PAT = {
