@@ -1,0 +1,55 @@
+{
+  "status": "PASS",
+  "scope": "derived public table arithmetic and cross-table consistency; not a rerun of restricted spatial inputs",
+  "lambda_values": [
+    0.0,
+    0.25,
+    0.5,
+    0.75,
+    1.0
+  ],
+  "raw_counties_per_lambda": 2848,
+  "county_classified_no_uplift_population": [
+    540232157.49,
+    464439711.88,
+    426892923.22,
+    236514047.84999996,
+    236514047.84999996
+  ],
+  "grid_no_uplift_population": [
+    695410458.1499999,
+    639060559.3499999,
+    602611374.75,
+    436872720.4,
+    436872046.65
+  ],
+  "lambda_0p75_minus_lambda_1_grid_no_uplift_population": 673.75,
+  "spearman_uplift_vs_main": [
+    0.757734761261463,
+    0.8293741048140212,
+    0.8606005931257095,
+    0.9874017534953772,
+    1.0
+  ],
+  "spearman_A_crit_vs_main_note": "combined-score rank stability only; not uplift robustness",
+  "uplift_flip_counties": [
+    608,
+    457,
+    394,
+    0,
+    0
+  ],
+  "source_records": {
+    "build": 456,
+    "confirmed": 902
+  },
+  "main_occurrences": {
+    "build": 405,
+    "confirmed": 865,
+    "L0_positive": 15425
+  },
+  "grid_endpoint_pass": true,
+  "v11_B2_unchanged": true,
+  "public_grid_rows_released": 0,
+  "public_hospital_rows_released": 0
+}

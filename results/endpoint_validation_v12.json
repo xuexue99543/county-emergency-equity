@@ -1,0 +1,20 @@
+{
+  "county_lambda1_vs_v11_main": {
+    "lambda1_vs_v11_main_A_general_max_abs_diff": 3.3881317890172014e-21,
+    "lambda1_vs_v11_main_A_crit_max_abs_diff": 3.3881317890172014e-21,
+    "lambda1_vs_v11_main_critical_uplift_max_abs_diff": 1.3234889800848443e-21,
+    "lambda1_vs_v11_main_A_cardiology_max_abs_diff": 2.541098841762901e-21,
+    "lambda1_vs_v11_main_A_neurology_max_abs_diff": 1.6940658945086007e-21,
+    "lambda1_vs_v11_main_A_neurosurgery_max_abs_diff": 1.6940658945086007e-21,
+    "lambda1_vs_v11_main_A_critical_care_medicine_max_abs_diff": 1.3552527156068805e-20,
+    "lambda1_vs_v11_main_A_trauma_orthopedics_max_abs_diff": 1.6940658945086007e-21,
+    "lambda1_vs_v11_main_A_emergency_medicine_max_abs_diff": 3.3881317890172014e-21
+  },
+  "grid_endpoint_pass": true,
+  "grid_substantive_monotonic_violations": 0,
+  "tolerance": {
+    "grid_rtol": 1e-12,
+    "grid_atol": 1e-18,
+    "substantive_EPS": 1e-15
+  }
+}

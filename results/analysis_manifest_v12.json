@@ -1,0 +1,23 @@
+{
+  "eps": 1e-15,
+  "counties": 2848,
+  "mapped_grids": 10806538,
+  "raw_grid_rows": 10827239,
+  "lambda_values": [
+    0.0,
+    0.25,
+    0.5,
+    0.75,
+    1.0
+  ],
+  "critical_uplift": "A_combined - A_general with identical hospital occurrences, coordinates and population grid",
+  "county_typology_estimand": "county-classified population",
+  "grid_estimands": "resident population on mapped county grid cells above EPS",
+  "spearman_A_crit_note": "combined-score rank stability; explicitly not uplift robustness",
+  "spearman_uplift_note": "continuous critical_uplift versus lambda=1 main",
+  "gini": "population weighted; Lorenz includes (0,0); x<-EPS rejected; only EPS-sized negative dust set to zero",
+  "theil": "national total and region between/within decomposition",
+  "database_access": false,
+  "online_data_access": false,
+  "v11_main_used_only_as_frozen_comparator": true
+}

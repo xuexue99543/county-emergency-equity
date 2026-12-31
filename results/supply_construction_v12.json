@@ -1,0 +1,22 @@
+{
+  "source": "frozen v7 main/downw/confonly/l0only CSVs; raw key_specialty_all_v10 only for source-record counts",
+  "lambda_values": [
+    0.0,
+    0.25,
+    0.5,
+    0.75,
+    1.0
+  ],
+  "full_L1_weights": {
+    "national": 1.4,
+    "provincial": 1.2
+  },
+  "rule": "build=max(L0, lambda*full L1); confirmed and general-only unchanged; all main occurrences retained",
+  "paired_general": "separate general_paired supply contains occurrence-specific L0 for every main row; lambda=0 is confirmed-only plus build L0",
+  "source_eligible_records": 1358,
+  "source_build_records": 456,
+  "source_confirmed_records": 902,
+  "database_access": false,
+  "online_data_access": false,
+  "v11_files_modified": false
+}
